@@ -622,6 +622,21 @@ const sites = [
   },
 ];
 
+const isLowStockItem = (item) => item.onSite < 50 && item.onOrder === 0;
+const isSurplusStockItem = (item) => item.onSite >= 100 && item.onOrder === 0;
+
+function getSiteInventorySummary(site) {
+  const items = Object.values(site.materials).flat();
+  const lowCount = items.filter(isLowStockItem).length;
+  const surplusCount = items.filter(isSurplusStockItem).length;
+
+  let status = "stocked";
+  if (lowCount > 0) status = "low";
+  else if (surplusCount >= 2) status = "surplus";
+
+  return { lowCount, surplusCount, status };
+}
+
 const aiResponses = {
   "Where is the Propress tool?": {
     text: "There are 3 Propress tools across your sites:",
@@ -665,20 +680,9 @@ function MaterialsOverview({ onSelectSite }) {
     Object.values(site.materials).forEach(cat => cat.forEach(item => { if (item.onOrder > 0) count++; }));
     return s + count;
   }, 0);
-  const surplusCount = sites.filter(s => s.status === "surplus").length;
+  const surplusCount = sites.filter(s => getSiteInventorySummary(s).status === "surplus").length;
 
-  const [aiQuery, setAiQuery] = useState("");
-  const [aiResult, setAiResult] = useState(null);
   const [requests, setRequests] = useState(techRequests);
-  const [phIdx, setPhIdx] = useState(0);
-  const placeholders = ["Where is the Propress tool?", 'How much 1/2 copper do we have?', "What can we move from Maple Ave?"];
-
-  const handleAiSubmit = (query) => {
-    const q = query || placeholders[phIdx];
-    const key = Object.keys(aiResponses).find(k => q.toLowerCase().includes(k.toLowerCase().slice(0, 15)));
-    if (key) setAiResult(aiResponses[key]);
-    else setAiResult({ text: "Searching across all sites...", table: [] });
-  };
 
   const handleApprove = (id) => setRequests(r => r.filter(x => x.id !== id));
   const handleDeny = (id) => setRequests(r => r.filter(x => x.id !== id));
@@ -718,55 +722,13 @@ function MaterialsOverview({ onSelectSite }) {
         </div>
       )}
 
-      <div style={{ marginBottom: 24 }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 14 }}>
-          <div style={{ flex: 1, position: "relative" }}>
-            <input type="text" placeholder={placeholders[phIdx]} value={aiQuery} onChange={e => setAiQuery(e.target.value)} onKeyDown={e => { if (e.key === "Enter") handleAiSubmit(aiQuery); }} style={{ width: "100%", padding: "14px 90px 14px 20px", fontSize: 15, borderRadius: 28, border: "1px solid " + C.border, outline: "none", fontFamily: "inherit", background: C.card, boxSizing: "border-box", boxShadow: "0 2px 8px rgba(0,0,0,0.04)" }} />
-            <div style={{ position: "absolute", right: 6, top: "50%", transform: "translateY(-50%)", display: "flex", gap: 4 }}>
-              <button onClick={() => {}} style={{ width: 36, height: 36, borderRadius: 18, border: "none", background: C.bg, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 16, color: C.muted }}>
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
-              </button>
-              <button onClick={() => handleAiSubmit(aiQuery)} style={{ width: 36, height: 36, borderRadius: 18, border: "none", background: C.navy, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center" }}>
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
-              </button>
-            </div>
-          </div>
-        </div>
-        <div style={{ display: "flex", gap: 6, paddingLeft: 8 }}>
-          {placeholders.map((p, i) => (
-            <button key={i} onClick={() => { setAiQuery(p); setPhIdx(i); handleAiSubmit(p); }} style={{ fontSize: 12, padding: "5px 12px", borderRadius: 16, border: "1px solid " + C.borderLight, background: "transparent", color: C.muted, cursor: "pointer", fontFamily: "inherit" }}>{p}</button>
-          ))}
-        </div>
-        {aiResult && (
-          <div style={{ marginTop: 14, padding: "18px 20px", borderRadius: 16, background: C.card, border: "1px solid " + C.border, boxShadow: "0 2px 8px rgba(0,0,0,0.04)" }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 12 }}>
-              <div style={{ width: 24, height: 24, borderRadius: 12, background: C.navy, display: "flex", alignItems: "center", justifyContent: "center" }}>
-                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.5" strokeLinecap="round"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>
-              </div>
-              <span style={{ fontSize: 14, fontWeight: 500, color: C.navy }}>{aiResult.text}</span>
-            </div>
-            {aiResult.table.length > 0 && (
-              <div style={{ background: C.bg, borderRadius: 10, padding: "4px 14px" }}>
-                {aiResult.table.map((row, i) => (
-                  <div key={i} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "9px 0", borderBottom: i < aiResult.table.length - 1 ? "1px solid " + C.borderLight : "none" }}>
-                    <div>
-                      <span style={{ fontSize: 13, fontWeight: 500, color: C.navy }}>{row.site}</span>
-                      <span style={{ fontSize: 12, color: C.muted, marginLeft: 8 }}>{row.item}</span>
-                    </div>
-                    <span style={{ fontSize: 13, fontWeight: 600, color: C.navy }}>{row.qty}</span>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        )}
-      </div>
-
       <div style={{ fontSize: 13, fontWeight: 600, color: C.muted, letterSpacing: "0.03em", marginBottom: 12 }}>LOCATIONS</div>
       {sites.map(site => {
-        const statusColor = site.status === "surplus" ? C.amber : site.status === "low" ? C.coral : C.teal;
-        const statusLabel = site.status === "surplus" ? "Surplus" : site.status === "low" ? "Low" : "Stocked";
-        const statusBg = site.status === "surplus" ? C.amberBg : site.status === "low" ? C.coralBg : C.greenBg;
+        const summary = getSiteInventorySummary(site);
+        const statusColor = summary.status === "surplus" ? C.amber : summary.status === "low" ? C.coral : C.teal;
+        const statusLabel = summary.status === "surplus" ? "Surplus" : summary.status === "low" ? "Stock Low" : "Stocked";
+        const statusBg = summary.status === "surplus" ? C.amberBg : summary.status === "low" ? C.coralBg : C.greenBg;
+        const lowStockPreview = summary.lowCount === 0 ? "No low-stock materials" : `${summary.lowCount} material${summary.lowCount > 1 ? "s" : ""} low stock`;
         return (
           <div key={site.id} onClick={() => onSelectSite(site.id)} style={{ background: C.card, borderRadius: 14, padding: "16px 20px", border: "1px solid " + C.border, marginBottom: 8, cursor: "pointer", borderLeft: "3px solid " + statusColor }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
@@ -775,7 +737,9 @@ function MaterialsOverview({ onSelectSite }) {
                   <span style={{ fontSize: 15, fontWeight: 600, color: C.navy }}>{site.name}</span>
                   <span style={{ fontSize: 11, fontWeight: 500, padding: "3px 10px", borderRadius: 20, background: statusBg, color: statusColor }}>{statusLabel}</span>
                 </div>
-                {site.client && <div style={{ fontSize: 12, color: C.muted }}>{site.client}</div>}
+                <div style={{ fontSize: 12, color: C.muted }}>
+                  {site.client ? `${site.client} - ${lowStockPreview}` : lowStockPreview}
+                </div>
               </div>
               <div style={{ textAlign: "right" }}>
                 <div style={{ fontSize: 16, fontWeight: 600, color: C.navy }}>{"$" + site.totalValue.toLocaleString()}</div>
@@ -797,7 +761,7 @@ function SiteDetail({ siteId, onBack }) {
   const [reorderItem, setReorderItem] = useState(null);
   const [reorderSent, setReorderSent] = useState({});
 
-  const isLow = (item) => item.onSite < 50 && item.onOrder === 0;
+  const isLow = isLowStockItem;
   const suggestedQty = (item) => item.unit === "ft" ? 200 : item.unit === "pcs" ? 100 : 10;
   const suggestedSupplier = () => "Ferguson Enterprises";
 
